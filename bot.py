@@ -19,16 +19,16 @@ WORKER_TOKENS = [
     for token in os.getenv("WORKER_BOT_TOKENS", "").split(",")
     if token.strip()
 ]
-MAX_MESSAGES = int(os.getenv("MAX_MESSAGES_PER_RUN", "20"))
-SEND_INTERVAL = float(os.getenv("SEND_INTERVAL_SECONDS", "5"))
+MAX_MESSAGES = int(os.getenv("MAX_MESSAGES_PER_RUN", "500"))
+SEND_INTERVAL = float(os.getenv("SEND_INTERVAL_SECONDS", "1"))
 MESSAGE_TEXT = os.getenv("TEST_MESSAGE_TEXT", "Тестовое сообщение от моего бота.")
 
 if not WORKER_TOKENS:
     raise RuntimeError("Добавь хотя бы один токен в WORKER_BOT_TOKENS")
-if MAX_MESSAGES < 1 or MAX_MESSAGES > 20:
-    raise RuntimeError("MAX_MESSAGES_PER_RUN должен быть от 1 до 20")
-if SEND_INTERVAL < 3:
-    raise RuntimeError("SEND_INTERVAL_SECONDS не должен быть меньше 3")
+if MAX_MESSAGES < 1 or MAX_MESSAGES > 500:
+    raise RuntimeError("MAX_MESSAGES_PER_RUN должен быть от 1 до 500")
+if SEND_INTERVAL < 1:
+    raise RuntimeError("SEND_INTERVAL_SECONDS не должен быть меньше 1")
 
 worker_bots = []
 active_job: asyncio.Task | None = None
@@ -43,12 +43,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_owner(update):
         return
     await update.effective_message.reply_text(
-        "Привет! Это личный контроллер тестовых сообщений.\n"
-        f"Доступно ботов: {len(worker_bots)}.\n"
-        f"Лимит: {MAX_MESSAGES} сообщений за запуск, "
-        f"интервал не менее {SEND_INTERVAL:g} сек.\n\n"
+        "Привет! Это твой личный контроллер тестовых сообщений.\n"
+        f"Подключено вспомогательных ботов: {len(worker_bots)}.\n"
+        f"Можно отправить до {MAX_MESSAGES} сообщений за один запуск.\n"
+        f"Интервал между сообщениями: {SEND_INTERVAL:g} секунда.\n\n"
         "Отправь число от 1 до "
-        f"{MAX_MESSAGES}, чтобы начать. Команда /stop остановит отправку."
+        f"{MAX_MESSAGES}, чтобы начать отправку только в твой личный чат.\n"
+        "Команда /stop остановит отправку в любой момент."
     )
 
 
@@ -59,9 +60,9 @@ async def stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if active_job and not active_job.done():
         active_job.cancel()
         active_job = None
-        await update.effective_message.reply_text("Остановка запрошена.")
+        await update.effective_message.reply_text("Останавливаю отправку.")
     else:
-        await update.effective_message.reply_text("Сейчас ничего не отправляется.")
+        await update.effective_message.reply_text("Сейчас отправка не запущена.")
 
 
 async def run_test(chat_id: int, count: int, app: Application) -> None:
@@ -85,14 +86,14 @@ async def run_test(chat_id: int, count: int, app: Application) -> None:
                 await asyncio.sleep(SEND_INTERVAL)
         await app.bot.send_message(
             chat_id=chat_id,
-            text=f"Готово. Отправлено: {sent}; ошибок: {failed}.",
+            text=f"Готово! Отправлено: {sent}; ошибок: {failed}.",
         )
     except asyncio.CancelledError:
         log.info("Test run cancelled")
         try:
             await app.bot.send_message(
                 chat_id=chat_id,
-                text=f"Остановлено. Отправлено: {sent}; ошибок: {failed}.",
+                text=f"Отправка остановлена. Отправлено: {sent}; ошибок: {failed}.",
             )
         except Exception:
             log.exception("Could not send cancellation summary")
@@ -108,25 +109,26 @@ async def handle_count(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     raw = (update.effective_message.text or "").strip()
     if not raw.isdigit():
         await update.effective_message.reply_text(
-            "Пришли целое число от 1 до "
-            f"{MAX_MESSAGES}, либо /stop."
+            "Отправь целое число от 1 до "
+            f"{MAX_MESSAGES} или команду /stop."
         )
         return
     count = int(raw)
     if not 1 <= count <= MAX_MESSAGES:
         await update.effective_message.reply_text(
-            f"Допустимо от 1 до {MAX_MESSAGES} сообщений."
+            f"Можно отправить от 1 до {MAX_MESSAGES} сообщений за запуск."
         )
         return
     if active_job and not active_job.done():
         await update.effective_message.reply_text(
-            "Отправка уже идёт. Сначала используй /stop."
+            "Отправка уже идёт. Сначала отправь /stop."
         )
         return
 
     active_job = asyncio.create_task(run_test(OWNER_CHAT_ID, count, app_ref))
     await update.effective_message.reply_text(
-        f"Запускаю {count} тестовых сообщений. Интервал: {SEND_INTERVAL:g} сек. "
+        f"Запускаю {count} тестовых сообщений с интервалом {SEND_INTERVAL:g} секунда. "
+        "Все сообщения будут отправлены только в твой личный чат. "
         "Для остановки отправь /stop."
     )
 
@@ -142,7 +144,7 @@ async def post_init(app: Application) -> None:
             log.info("Worker %s ready: @%s", index, me.username)
         except Exception as exc:
             raise RuntimeError(
-                f"Не удалось подключить worker-бота №{index}. Проверь токен."
+                f"Не удалось подключить вспомогательного бота №{index}. Проверь токен."
             ) from exc
 
 
