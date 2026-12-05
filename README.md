@@ -1,12 +1,12 @@
 # Personal Telegram test-message controller
 
-A small private controller bot for sending a **limited number of test messages to your own Telegram chat** through worker bots that you control.
+A private controller bot for sending test messages only to your own Telegram chat through worker bots that you control.
 
 ## How it works
 
-- You send `/start` to the main controller bot.
-- Send a number from 1 to 20.
-- Worker bots send the test text to the one configured owner chat, one message every 5 seconds by default.
+- Send `/start` to the main controller bot.
+- Send a number from 1 to 500.
+- Worker bots send the test text to the one configured owner chat, one message per second.
 - Send `/stop` to cancel an active run.
 
 The bot only accepts commands from `OWNER_CHAT_ID`, and the recipient is fixed to that same ID. It does not accept arbitrary recipient IDs or broadcast to groups/users.
@@ -14,7 +14,7 @@ The bot only accepts commands from `OWNER_CHAT_ID`, and the recipient is fixed t
 ## Important Telegram setup
 
 1. Create a main bot and one or more worker bots with [@BotFather](https://t.me/BotFather).
-2. Open a private chat with **each** worker bot and press Start once. Telegram bots generally cannot initiate a private conversation until the user has started them.
+2. Open a private chat with each worker bot and press Start once. Telegram bots generally cannot initiate a private conversation until the user has started them.
 3. Get your numeric Telegram user ID from a trusted ID utility bot.
 4. Keep all bot tokens private. Never commit your real `.env` file or paste tokens into chat.
 
@@ -45,14 +45,12 @@ python bot.py
 
 Add the variables from `.env.example` in the host's secret/environment-variable settings. Do not upload `.env`.
 
-Free hosting plans can sleep, restart, or change their limits; a polling bot needs a continuously running worker. Check the host's current free-tier rules before relying on it.
+## Run settings and safeguards
 
-## Safety limits
-
-- Maximum 20 messages per run.
-- Minimum 3-second interval.
+- Maximum 500 messages per run.
+- One-second interval between messages.
 - One active run at a time.
-- Fixed recipient: `OWNER_CHAT_ID`.
+- Fixed recipient: `OWNER_CHAT_ID` only.
 - `/stop` cancels the active run.
 
-These limits are deliberate. Do not use the project to send unsolicited messages to other people.
+Telegram may apply its own rate limits, so delivery can be delayed or rejected. Do not use the project to send unsolicited messages to other people.
